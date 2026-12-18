@@ -18,7 +18,7 @@ const Incident = require('./models/Incident');
 const Runbook = require('./models/Runbook');
 const Handover = require('./models/Handover');
 
-// Demo logins. Passwords default to 'password123' for local development;
+// Demo logins. Passwords default to the README demo values for local development;
 // set SEED_ENGINEER_PASSWORD / SEED_ADMIN_PASSWORD in the environment when
 // seeding a deployed database, so the public demo password is not live.
 const ENGINEER = {
@@ -28,9 +28,9 @@ const ENGINEER = {
   role: 'engineer',
 };
 const ADMIN = {
-  name: 'Demo Admin',
-  email: 'admin@shiftbrief.local',
-  password: process.env.SEED_ADMIN_PASSWORD || 'password123',
+  name: 'Vishnu',
+  email: 'vishnu@shiftbrief.local',
+  password: process.env.SEED_ADMIN_PASSWORD || 'Password123',
   role: 'admin',
 };
 
