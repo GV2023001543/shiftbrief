@@ -1,0 +1,22 @@
+# Render Blueprint for the ShiftBrief API.
+# In Render: New > Blueprint > select this repo. You will be prompted for
+# the sync:false values (MONGO_URI, CLIENT_ORIGIN); JWT_SECRET is generated.
+services:
+  - type: web
+    name: shiftbrief-api
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false # MongoDB Atlas connection string, set in the dashboard
+      - key: JWT_SECRET
+        generateValue: true # Render generates a random secret once
+      - key: CLIENT_ORIGIN
+        sync: false # exact Vercel URL, e.g. https://shiftbrief.vercel.app (no trailing slash)

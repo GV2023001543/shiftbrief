@@ -18,17 +18,19 @@ const Incident = require('./models/Incident');
 const Runbook = require('./models/Runbook');
 const Handover = require('./models/Handover');
 
-// Demo logins (local development only — change before any real deployment).
+// Demo logins. Passwords default to 'password123' for local development;
+// set SEED_ENGINEER_PASSWORD / SEED_ADMIN_PASSWORD in the environment when
+// seeding a deployed database, so the public demo password is not live.
 const ENGINEER = {
   name: 'Demo Engineer',
   email: 'engineer@shiftbrief.local',
-  password: 'password123',
+  password: process.env.SEED_ENGINEER_PASSWORD || 'password123',
   role: 'engineer',
 };
 const ADMIN = {
   name: 'Demo Admin',
   email: 'admin@shiftbrief.local',
-  password: 'password123',
+  password: process.env.SEED_ADMIN_PASSWORD || 'password123',
   role: 'admin',
 };
 
@@ -232,9 +234,9 @@ async function seed() {
     }
   }
 
-  console.log('\nSeed complete. Demo logins (local only):');
-  console.log(`  Engineer: ${ENGINEER.email} / ${ENGINEER.password}`);
-  console.log(`  Admin:    ${ADMIN.email} / ${ADMIN.password}`);
+  console.log('\nSeed complete. Demo logins:');
+  console.log(`  Engineer: ${ENGINEER.email} / ${process.env.SEED_ENGINEER_PASSWORD ? '(from SEED_ENGINEER_PASSWORD)' : ENGINEER.password}`);
+  console.log(`  Admin:    ${ADMIN.email} / ${process.env.SEED_ADMIN_PASSWORD ? '(from SEED_ADMIN_PASSWORD)' : ADMIN.password}`);
 }
 
 seed()

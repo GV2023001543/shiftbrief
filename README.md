@@ -101,3 +101,14 @@ All routes except register/login/health require an `Authorization: Bearer <token
 | PATCH | `/api/runbooks/:id` | Update runbook (creator or admin) |
 | DELETE | `/api/runbooks/:id` | Delete runbook (creator or admin) |
 | GET | `/api/health` | API + database health |
+
+## Deployment (Vercel + Render + MongoDB Atlas)
+Frontend on Vercel, API on Render, database on MongoDB Atlas. All three have free tiers.
+
+1. **Database (Atlas):** Create a free M0 cluster, a database user, and allow network access from `0.0.0.0/0` (Render IPs change; the database password protects it). Copy the connection string, keeping the database name: `mongodb+srv://<user>:<password>@<cluster>/shiftbrief?...`
+2. **API (Render):** New > Blueprint > select this repo. `render.yaml` configures the service (`server/` root, `npm install`, `npm start`, health check `/api/health`, `JWT_SECRET` auto-generated). Enter `MONGO_URI` (Atlas string) and `CLIENT_ORIGIN` (your Vercel URL from step 3, no trailing slash) when prompted. Do not set `PORT` — Render injects it.
+3. **Frontend (Vercel):** Import this repo, set Root Directory to `client`, and add environment variable `VITE_API_URL=https://<your-render-service>.onrender.com/api` (note the `/api` suffix). `client/vercel.json` rewrites all routes to `index.html` so React Router page refreshes work.
+4. **Seed the deployed database (optional):** From your machine, point `server/.env` at Atlas, set strong `SEED_ENGINEER_PASSWORD` / `SEED_ADMIN_PASSWORD` values (the default `password123` is public in this README), and run `npm run seed` once.
+5. If you deployed the frontend after the API, update `CLIENT_ORIGIN` on Render to the exact Vercel URL — a mismatch causes CORS errors.
+
+Note: Render's free tier spins the API down after 15 minutes idle; the first request after that takes about a minute to wake it.
