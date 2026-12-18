@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 const EMPTY_FORM = {
   title: '',
@@ -10,15 +11,21 @@ const EMPTY_FORM = {
 };
 
 export default function RunbooksPage() {
+  const { user } = useAuth();
   const [runbooks, setRunbooks] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+  // When set, the form edits this runbook instead of creating a new one.
+  const [editingId, setEditingId] = useState(null);
 
-  async function loadRunbooks() {
-    setLoading(true);
+  // showLoading=false refreshes silently after a mutation.
+  async function loadRunbooks(showLoading = true) {
+    if (showLoading) setLoading(true);
     try {
       const params = {};
       if (categoryFilter) params.category = categoryFilter;
@@ -37,7 +44,25 @@ export default function RunbooksPage() {
     loadRunbooks();
   }, [categoryFilter]);
 
-  async function handleCreate(e) {
+  function startEdit(rb) {
+    setEditingId(rb._id);
+    setForm({
+      title: rb.title,
+      category: rb.category,
+      service: rb.service || '',
+      summary: rb.summary,
+      stepsText: rb.steps.join('\n'),
+    });
+    setError('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+  }
+
+  async function handleSubmit(e) {
     e.preventDefault();
     const steps = form.stepsText
       .split('\n')
@@ -49,28 +74,44 @@ export default function RunbooksPage() {
       return;
     }
 
+    const payload = {
+      title: form.title,
+      category: form.category,
+      service: form.service || 'All Services',
+      summary: form.summary,
+      steps,
+    };
+
+    setSubmitting(true);
     try {
-      await api.post('/runbooks', {
-        title: form.title,
-        category: form.category,
-        service: form.service || 'All Services',
-        summary: form.summary,
-        steps,
-      });
-      setForm(EMPTY_FORM);
-      loadRunbooks();
+      if (editingId) {
+        await api.patch(`/runbooks/${editingId}`, payload);
+      } else {
+        await api.post('/runbooks', payload);
+      }
+      cancelEdit();
+      await loadRunbooks(false);
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not create runbook.');
+      setError(
+        err.response?.data?.message ||
+          (editingId ? 'Could not update runbook.' : 'Could not create runbook.')
+      );
+    } finally {
+      setSubmitting(false);
     }
   }
 
   async function handleDelete(id) {
     if (!window.confirm('Delete this runbook?')) return;
+    setDeletingId(id);
     try {
       await api.delete(`/runbooks/${id}`);
-      loadRunbooks();
+      if (editingId === id) cancelEdit();
+      await loadRunbooks(false);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not delete runbook.');
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -79,8 +120,10 @@ export default function RunbooksPage() {
       <h1>Runbook Library</h1>
       {error && <div className="alert-error" style={{ marginBottom: '1rem' }}>{error}</div>}
 
-      <form className="card form-grid" onSubmit={handleCreate}>
-        <h2 style={{ gridColumn: '1 / -1', margin: 0 }}>Add Troubleshooting Runbook</h2>
+      <form className="card form-grid" onSubmit={handleSubmit}>
+        <h2 style={{ gridColumn: '1 / -1', margin: 0 }}>
+          {editingId ? 'Edit Runbook' : 'Add Troubleshooting Runbook'}
+        </h2>
         <input
           placeholder="Title (e.g., Restart Stuck Worker Pod)"
           value={form.title}
@@ -118,9 +161,19 @@ export default function RunbooksPage() {
           required
         />
         <div>
-          <button className="btn btn-primary" type="submit">
-            Save Runbook
+          <button className="btn btn-primary" type="submit" disabled={submitting}>
+            {submitting ? 'Saving...' : editingId ? 'Update Runbook' : 'Save Runbook'}
           </button>
+          {editingId && (
+            <button
+              className="btn btn-secondary"
+              type="button"
+              style={{ marginLeft: '0.5rem' }}
+              onClick={cancelEdit}
+            >
+              Cancel
+            </button>
+          )}
         </div>
       </form>
 
@@ -130,7 +183,7 @@ export default function RunbooksPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <button className="btn btn-secondary" onClick={loadRunbooks}>
+        <button className="btn btn-secondary" onClick={() => loadRunbooks()}>
           Search
         </button>
         <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
@@ -157,12 +210,21 @@ export default function RunbooksPage() {
                   <strong>{rb.title}</strong>{' '}
                   <span className="badge">{rb.category}</span>
                 </div>
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => handleDelete(rb._id)}
-                >
-                  Delete
-                </button>
+                {(user?.role === 'admin' || rb.createdBy?._id === user?.id) && (
+                  <div>
+                    <button className="btn btn-secondary" onClick={() => startEdit(rb)}>
+                      Edit
+                    </button>
+                    <button
+                      className="btn btn-secondary"
+                      style={{ marginLeft: '0.5rem' }}
+                      disabled={deletingId === rb._id}
+                      onClick={() => handleDelete(rb._id)}
+                    >
+                      {deletingId === rb._id ? 'Deleting...' : 'Delete'}
+                    </button>
+                  </div>
+                )}
               </div>
               <p className="muted" style={{ margin: '0.35rem 0' }}>
                 Service: {rb.service}

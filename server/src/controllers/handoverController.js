@@ -1,6 +1,7 @@
 const { validationResult } = require('express-validator');
 const Handover = require('../models/Handover');
 const Incident = require('../models/Incident');
+const User = require('../models/User');
 
 // GET /api/handovers/preview - Live summary of unresolved incidents
 async function getHandoverPreview(req, res, next) {
@@ -70,12 +71,30 @@ async function createHandover(req, res, next) {
     const { shiftLabel, summary, attemptedFixes, pendingTasks, incidents, incomingEngineer } =
       req.body;
 
+    // Referenced records must actually exist, not just look like ObjectIds.
+    const incidentIds = Array.isArray(incidents) ? [...new Set(incidents)] : [];
+    if (incidentIds.length > 0) {
+      const found = await Incident.countDocuments({ _id: { $in: incidentIds } });
+      if (found !== incidentIds.length) {
+        return res.status(400).json({
+          success: false,
+          message: 'One or more attached incidents do not exist.',
+        });
+      }
+    }
+    if (incomingEngineer && !(await User.exists({ _id: incomingEngineer }))) {
+      return res.status(400).json({
+        success: false,
+        message: 'incomingEngineer user does not exist.',
+      });
+    }
+
     const handover = await Handover.create({
       shiftLabel,
       summary,
       attemptedFixes: attemptedFixes || '',
       pendingTasks: pendingTasks || '',
-      incidents: Array.isArray(incidents) ? incidents : [],
+      incidents: incidentIds,
       outgoingEngineer: req.user._id,
       incomingEngineer: incomingEngineer || null,
     });
@@ -102,6 +121,13 @@ async function acknowledgeHandover(req, res, next) {
       return res.status(404).json({
         success: false,
         message: 'Handover report not found.',
+      });
+    }
+
+    if (handover.outgoingEngineer.toString() === req.user._id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'You cannot acknowledge your own handover.',
       });
     }
 

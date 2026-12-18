@@ -7,18 +7,34 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  async function loadStats() {
+    setLoading(true);
+    try {
+      const res = await api.get('/dashboard');
+      setStats(res.data.data);
+      setError('');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load dashboard stats.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => {
-    api
-      .get('/dashboard')
-      .then((res) => setStats(res.data.data))
-      .catch((err) =>
-        setError(err.response?.data?.message || 'Failed to load dashboard stats.')
-      )
-      .finally(() => setLoading(false));
+    loadStats();
   }, []);
 
   if (loading) return <div className="container">Loading dashboard...</div>;
-  if (error) return <div className="container"><div className="alert-error">{error}</div></div>;
+  if (error || !stats) {
+    return (
+      <div className="container">
+        <div className="alert-error">{error || 'Dashboard stats are unavailable.'}</div>
+        <button className="btn btn-secondary" onClick={loadStats} style={{ marginTop: '1rem' }}>
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="container">

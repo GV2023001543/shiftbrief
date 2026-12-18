@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 const EMPTY_FORM = {
   title: '',
@@ -10,6 +11,7 @@ const EMPTY_FORM = {
 };
 
 export default function IncidentsPage() {
+  const { user } = useAuth();
   const [incidents, setIncidents] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [statusFilter, setStatusFilter] = useState('');
@@ -17,9 +19,13 @@ export default function IncidentsPage() {
   const [noteInputs, setNoteInputs] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
 
-  async function loadIncidents() {
-    setLoading(true);
+  // showLoading=false refreshes silently after a mutation, so the
+  // list does not flash back to "Loading incidents..." every time.
+  async function loadIncidents(showLoading = true) {
+    if (showLoading) setLoading(true);
     try {
       const params = {};
       if (statusFilter) params.status = statusFilter;
@@ -40,19 +46,22 @@ export default function IncidentsPage() {
 
   async function handleCreate(e) {
     e.preventDefault();
+    setSubmitting(true);
     try {
       await api.post('/incidents', form);
       setForm(EMPTY_FORM);
-      loadIncidents();
+      await loadIncidents(false);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not create incident.');
+    } finally {
+      setSubmitting(false);
     }
   }
 
   async function handleStatusChange(id, newStatus) {
     try {
       await api.patch(`/incidents/${id}`, { status: newStatus });
-      loadIncidents();
+      await loadIncidents(false);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not update status.');
     }
@@ -64,9 +73,24 @@ export default function IncidentsPage() {
     try {
       await api.post(`/incidents/${id}/troubleshooting`, { note });
       setNoteInputs((prev) => ({ ...prev, [id]: '' }));
-      loadIncidents();
+      await loadIncidents(false);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not add troubleshooting note.');
+    }
+  }
+
+  async function handleDelete(id) {
+    if (!window.confirm('Delete this incident?')) return;
+    setDeletingId(id);
+    try {
+      await api.delete(`/incidents/${id}`);
+      setIncidents((prev) => prev.filter((inc) => inc._id !== id));
+      setError('');
+    } catch (err) {
+      // e.g. 403 if someone else reported it and you are not an admin
+      setError(err.response?.data?.message || 'Could not delete incident.');
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -112,8 +136,8 @@ export default function IncidentsPage() {
           required
         />
         <div>
-          <button className="btn btn-primary" type="submit">
-            Create Incident
+          <button className="btn btn-primary" type="submit" disabled={submitting}>
+            {submitting ? 'Creating...' : 'Create Incident'}
           </button>
         </div>
       </form>
@@ -124,7 +148,7 @@ export default function IncidentsPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <button className="btn btn-secondary" onClick={loadIncidents}>
+        <button className="btn btn-secondary" onClick={() => loadIncidents()}>
           Search
         </button>
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
@@ -151,15 +175,28 @@ export default function IncidentsPage() {
                     {inc.severity}
                   </span>
                 </div>
-                <select
-                  value={inc.status}
-                  onChange={(e) => handleStatusChange(inc._id, e.target.value)}
-                >
-                  <option value="Open">Open</option>
-                  <option value="Investigating">Investigating</option>
-                  <option value="Monitoring">Monitoring</option>
-                  <option value="Resolved">Resolved</option>
-                </select>
+                <div>
+                  <select
+                    value={inc.status}
+                    onChange={(e) => handleStatusChange(inc._id, e.target.value)}
+                  >
+                    <option value="Open">Open</option>
+                    <option value="Investigating">Investigating</option>
+                    <option value="Monitoring">Monitoring</option>
+                    <option value="Resolved">Resolved</option>
+                  </select>
+                  {(user?.role === 'admin' || inc.reportedBy?._id === user?.id) && (
+                    <button
+                      className="btn btn-secondary"
+                      type="button"
+                      style={{ marginLeft: '0.5rem' }}
+                      disabled={deletingId === inc._id}
+                      onClick={() => handleDelete(inc._id)}
+                    >
+                      {deletingId === inc._id ? 'Deleting...' : 'Delete'}
+                    </button>
+                  )}
+                </div>
               </div>
               <p className="muted" style={{ margin: '0.4rem 0' }}>
                 Service: {inc.service} • Next action: {inc.nextAction || 'None yet'}

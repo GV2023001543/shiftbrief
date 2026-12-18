@@ -1,9 +1,16 @@
-﻿node_modules/
+node_modules/
+dist/
+build/
+
+# Environment files (never commit secrets); .env.example stays tracked
 .env
 .env.local
 .env.*.local
-dist/
-build/
+server/.env
+client/.env
+!server/.env.example
+!client/.env.example
+
 npm-debug.log*
 *.log
 .DS_Store

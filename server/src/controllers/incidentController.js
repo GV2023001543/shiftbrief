@@ -1,5 +1,15 @@
 const { validationResult } = require('express-validator');
 const Incident = require('../models/Incident');
+const User = require('../models/User');
+
+// Escape user input before using it in a $regex, so a search like "["
+// cannot crash the query and ".*" cannot match everything.
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const STATUSES = ['Open', 'Investigating', 'Monitoring', 'Resolved'];
+const SEVERITIES = ['Low', 'Medium', 'High', 'Critical'];
 
 // GET /api/incidents?status=Open&severity=Critical&search=db
 async function getIncidents(req, res, next) {
@@ -7,12 +17,14 @@ async function getIncidents(req, res, next) {
     const { status, severity, search } = req.query;
     const filter = {};
 
-    if (status) filter.status = status;
-    if (severity) filter.severity = severity;
+    // Only accept known enum values as filters; ignore anything else.
+    if (STATUSES.includes(status)) filter.status = status;
+    if (SEVERITIES.includes(severity)) filter.severity = severity;
     if (search) {
+      const safeSearch = escapeRegExp(String(search));
       filter.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { service: { $regex: search, $options: 'i' } },
+        { title: { $regex: safeSearch, $options: 'i' } },
+        { service: { $regex: safeSearch, $options: 'i' } },
       ];
     }
 
@@ -68,6 +80,13 @@ async function createIncident(req, res, next) {
 
     const { title, description, service, severity, nextAction, assignedTo } = req.body;
 
+    if (assignedTo && !(await User.exists({ _id: assignedTo }))) {
+      return res.status(400).json({
+        success: false,
+        message: 'assignedTo user does not exist.',
+      });
+    }
+
     const incident = await Incident.create({
       title,
       description,
@@ -94,6 +113,21 @@ async function createIncident(req, res, next) {
 // PATCH /api/incidents/:id
 async function updateIncident(req, res, next) {
   try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({
+        success: false,
+        message: errors.array().map((e) => e.msg).join(', '),
+      });
+    }
+
+    if (req.body.assignedTo && !(await User.exists({ _id: req.body.assignedTo }))) {
+      return res.status(400).json({
+        success: false,
+        message: 'assignedTo user does not exist.',
+      });
+    }
+
     const incident = await Incident.findById(req.params.id);
     if (!incident) {
       return res.status(404).json({

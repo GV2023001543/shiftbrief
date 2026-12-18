@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 const EMPTY_FORM = {
   shiftLabel: 'Evening',
@@ -9,15 +10,20 @@ const EMPTY_FORM = {
 };
 
 export default function HandoversPage() {
+  const { user } = useAuth();
   const [preview, setPreview] = useState(null);
   const [handovers, setHandovers] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [selectedIds, setSelectedIds] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [acknowledgingId, setAcknowledgingId] = useState(null);
 
-  async function loadAll() {
-    setLoading(true);
+  // showLoading=false refreshes silently after a mutation instead of
+  // replacing the whole page with "Loading shift handovers...".
+  async function loadAll(showLoading = true) {
+    if (showLoading) setLoading(true);
     try {
       const [prevRes, listRes] = await Promise.all([
         api.get('/handovers/preview'),
@@ -45,22 +51,28 @@ export default function HandoversPage() {
 
   async function handleCreate(e) {
     e.preventDefault();
+    setSubmitting(true);
     try {
       await api.post('/handovers', { ...form, incidents: selectedIds });
       setForm(EMPTY_FORM);
       setSelectedIds([]);
-      loadAll();
+      await loadAll(false);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not create handover.');
+    } finally {
+      setSubmitting(false);
     }
   }
 
   async function handleAcknowledge(id) {
+    setAcknowledgingId(id);
     try {
       await api.patch(`/handovers/${id}/acknowledge`);
-      loadAll();
+      await loadAll(false);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not acknowledge handover.');
+    } finally {
+      setAcknowledgingId(null);
     }
   }
 
@@ -160,8 +172,8 @@ export default function HandoversPage() {
         )}
 
         <div>
-          <button className="btn btn-primary" type="submit">
-            Publish Handover
+          <button className="btn btn-primary" type="submit" disabled={submitting}>
+            {submitting ? 'Publishing...' : 'Publish Handover'}
           </button>
         </div>
       </form>
@@ -178,12 +190,13 @@ export default function HandoversPage() {
                   <strong>{ho.shiftLabel} Shift</strong>{' '}
                   <span className="badge">{ho.status}</span>
                 </div>
-                {ho.status === 'Pending' && (
+                {ho.status === 'Pending' && ho.outgoingEngineer?._id !== user?.id && (
                   <button
                     className="btn btn-primary"
+                    disabled={acknowledgingId === ho._id}
                     onClick={() => handleAcknowledge(ho._id)}
                   >
-                    Acknowledge
+                    {acknowledgingId === ho._id ? 'Acknowledging...' : 'Acknowledge'}
                   </button>
                 )}
               </div>

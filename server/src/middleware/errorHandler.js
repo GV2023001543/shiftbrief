@@ -34,7 +34,15 @@ function errorHandler(err, req, res, next) {
     });
   }
 
-  const statusCode = err.statusCode || 500;
+  // Malformed JSON / oversized body from express.json() (err.status, e.g. 400/413)
+  if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {
+    return res.status(err.status || 400).json({
+      success: false,
+      message: err.type === 'entity.too.large' ? 'Request body too large.' : 'Invalid JSON in request body.',
+    });
+  }
+
+  const statusCode = err.statusCode || err.status || 500;
   return res.status(statusCode).json({
     success: false,
     message: statusCode === 500 ? 'Internal server error' : err.message,

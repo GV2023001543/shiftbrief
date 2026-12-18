@@ -23,6 +23,14 @@ router.post(
       .isIn(['Morning', 'Evening', 'Night'])
       .withMessage('shiftLabel must be Morning, Evening, or Night'),
     body('summary').trim().notEmpty().withMessage('Handover summary is required'),
+    body('attemptedFixes').optional().isString().withMessage('attemptedFixes must be text'),
+    body('pendingTasks').optional().isString().withMessage('pendingTasks must be text'),
+    body('incidents').optional().isArray().withMessage('incidents must be an array of ids'),
+    body('incidents.*').isMongoId().withMessage('Each incident id must be valid'),
+    body('incomingEngineer')
+      .optional({ values: 'null' })
+      .isMongoId()
+      .withMessage('incomingEngineer must be a valid user id'),
   ],
   createHandover
 );

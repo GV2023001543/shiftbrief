@@ -21,7 +21,7 @@ async function register(req, res, next) {
       });
     }
 
-    const { name, email, password, role } = req.body;
+    const { name, email, password } = req.body;
 
     const existingUser = await User.findOne({ email: email.toLowerCase() });
     if (existingUser) {
@@ -35,7 +35,9 @@ async function register(req, res, next) {
       name,
       email,
       password,
-      role: role === 'admin' ? 'admin' : 'engineer',
+      // Never trust a client-supplied role: self-registration is always
+      // an engineer. Admins are created by the seed script / directly in DB.
+      role: 'engineer',
     });
 
     const token = signToken(user);
